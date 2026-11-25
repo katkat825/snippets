@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <RootNamespace>SnippetsApp</RootNamespace>
+    <AssemblyName>Snippets</AssemblyName>
+    <ApplicationIcon>Snippets.ico</ApplicationIcon>
+    <Version>1.0.0</Version>
+    <Product>Snippets</Product>
+    <Description>Saved text you can search and paste anywhere with one shortcut.</Description>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Snippets.ico" LogicalName="Snippets.ico" />
+  </ItemGroup>
+
+</Project>
