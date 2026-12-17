@@ -10,6 +10,8 @@ class Snippet
     public string Title { get; set; } = "";
     public string Body { get; set; } = "";
     public string Tags { get; set; } = "";
+    /// <summary>Optional short text (like ;sig) that turns into this snippet as you type it anywhere.</summary>
+    public string Abbreviation { get; set; } = "";
     public int Uses { get; set; }
     public DateTime? LastUsed { get; set; }
     public DateTime Created { get; set; } = DateTime.Now;
@@ -69,7 +71,7 @@ class SnippetStore
             Items = file?.Snippets?.Where(s => s != null).ToList() ?? new List<Snippet>();
             foreach (var s in Items)
             {
-                s.Title ??= ""; s.Body ??= ""; s.Tags ??= "";
+                s.Title ??= ""; s.Body ??= ""; s.Tags ??= ""; s.Abbreviation ??= "";
                 if (string.IsNullOrEmpty(s.Id)) s.Id = Guid.NewGuid().ToString("N");
             }
         }
@@ -142,6 +144,7 @@ class SnippetStore
         if (s.Title.StartsWith(w, cmp)) return 100;
         if (Regex.IsMatch(s.Title, @"(^|[\s\-_/.])" + Regex.Escape(w), RegexOptions.IgnoreCase)) return 60;
         if (s.Title.Contains(w, cmp)) return 40;
+        if (s.Abbreviation.Equals(w, cmp)) return 120;
         if (s.Tags.Contains(w, cmp)) return 30;
         if (s.Body.Contains(w, cmp)) return 10;
         return 0;
@@ -162,12 +165,12 @@ class SnippetStore
     {
         new Snippet
         {
-            Title = "Example: follow-up email", Tags = "example, email",
+            Title = "Example: follow-up email", Tags = "example, email", Abbreviation = ";fu",
             Body = "Hi,\r\n\r\nJust following up on this. Let me know if you need anything else from me.\r\n\r\nThanks,",
         },
         new Snippet
         {
-            Title = "Example: today's date", Tags = "example, date",
+            Title = "Example: today's date", Tags = "example, date", Abbreviation = ";today",
             Body = "{longdate}",
         },
         new Snippet

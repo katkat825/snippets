@@ -254,6 +254,7 @@ class PickerForm : Form
         }
         var parts = new List<string>();
         if (s.IsFormatted) parts.Add("Formatted");
+        if (!string.IsNullOrWhiteSpace(s.Abbreviation)) parts.Add("Type " + s.Abbreviation + " anywhere");
         if (!string.IsNullOrWhiteSpace(s.Tags)) parts.Add("Tags: " + s.Tags);
         parts.Add(s.Uses == 0 ? "Never used" : $"Used {s.Uses} time{(s.Uses == 1 ? "" : "s")}, last {s.LastUsed:g}");
         var asks = Placeholders.CustomVariables(s.Body);
@@ -279,6 +280,14 @@ class PickerForm : Form
         using var bold = Theme.UiSemibold(10f);
         using var small = Theme.Ui(8.5f);
         var flags = TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
+        if (!string.IsNullOrWhiteSpace(s.Abbreviation))
+        {
+            // The abbreviation sits on the right of the name line, and the name is shortened to make room.
+            var abbrSize = TextRenderer.MeasureText(g, s.Abbreviation, small, top.Size, flags);
+            var abbrRect = new Rectangle(top.Right - abbrSize.Width, top.Top, abbrSize.Width, top.Height);
+            TextRenderer.DrawText(g, s.Abbreviation, small, abbrRect, Theme.Teal700, flags | TextFormatFlags.Bottom | TextFormatFlags.Right);
+            top.Width = Math.Max(0, top.Width - abbrSize.Width - pad / 2);
+        }
         TextRenderer.DrawText(g, s.Title, bold, top, Theme.Ink, flags | TextFormatFlags.Bottom);
         TextRenderer.DrawText(g, s.PreviewLine, small, bottom, Theme.Muted, flags | TextFormatFlags.Top);
     }
@@ -351,7 +360,7 @@ class PickerForm : Form
 
     void NewSnippet(string body, string title = null, string html = null)
     {
-        using var editor = new EditorForm(null, body, title, html);
+        using var editor = new EditorForm(null, store.Items, body, title, html);
         modalOpen = true;
         try
         {
@@ -383,7 +392,7 @@ class PickerForm : Form
     {
         var s = Selected;
         if (s == null) return;
-        using var editor = new EditorForm(s);
+        using var editor = new EditorForm(s, store.Items);
         modalOpen = true;
         try
         {

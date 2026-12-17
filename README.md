@@ -2,12 +2,13 @@
 
 **Text you type over and over, one shortcut away.**
 
-Snippets is a small Windows tray app for the replies, sign-offs, queries and boilerplate you keep retyping. While you're typing anywhere, press **Win+Alt+S**, type a few letters to find the snippet, and press **Enter**: it's pasted right where you were. It runs entirely on your computer: no accounts, no network, no telemetry.
+Snippets is a small Windows tray app for the replies, sign-offs, queries and boilerplate you keep retyping. While you're typing anywhere, press **Win+Alt+S**, type a few letters to find the snippet, and press **Enter**: it's pasted right where you were. Or give a snippet an abbreviation like `;sig` and just type that. It runs entirely on your computer: no accounts, no network, no telemetry.
 
 ## What it does
 
 - **Paste anywhere.** Works in email, chat, ticketing tools, browsers, editors: anywhere you can paste with Ctrl+V.
-- **Find it fast.** Search by name, tags or the text itself. Recently used snippets are listed first.
+- **Type an abbreviation instead.** Type `;sig` (or whatever you choose) in Outlook, Notepad, Salesforce or anywhere else, and it turns into the snippet as you type it (see below).
+- **Find it fast.** Search by name, abbreviation, tags or the text itself. Recently used snippets are listed first.
 - **Formatting comes along.** Links, bold, bullets, numbering and indents are kept, both when you save copied text and when you paste (see below).
 - **Turn copied text into a snippet.** Copy something, open Snippets and click **+ From clipboard**. The name is filled in from the first line, and you can change it.
 - **Or write one from scratch** with **+ New**.
@@ -23,6 +24,26 @@ Snippets is a small Windows tray app for the replies, sign-offs, queries and boi
   | `{clipboard}` | whatever text was on your clipboard |
 
 - **Your clipboard is left alone.** After pasting, Snippets puts back whatever you had copied before, including formatted text, images and files. You can turn this off in the tray menu.
+
+## Abbreviations
+
+Give a snippet an **abbreviation** in the editor, like `;sig` or `;addr`. Then, wherever you're typing, type the abbreviation and it's replaced by the snippet straight away. No shortcut, no window.
+
+- **Works anywhere you can paste:** Outlook, Teams, Word, Notepad, and Salesforce or any other website in your browser. Formatting comes along, the same as pasting.
+- **Fill-ins work too.** If the snippet asks for something like `{first name}`, the fill-in form pops up first. Press **Esc** to cancel and your abbreviation is left as you typed it.
+- **Start it with a symbol.** `;sig` is a good choice because you'd never type it by accident, and autocorrect leaves it alone. An abbreviation made only of letters, like `btw`, works too, but only as a word of its own: it won't fire in the middle of `abtw`.
+- **Capitals don't matter.** `;SIG` works the same as `;sig`.
+- **Rules:** 2 to 24 characters, no spaces. Because abbreviations expand the moment they're typed, one can't be part of another: with `;sig` you can't also have `;si` or `;sig2`. The editor tells you if there's a clash.
+- **Abbreviations show** on the right of each snippet in the Snippets window.
+- **Turn it off** with **Expand abbreviations as I type** in the tray menu.
+
+**Privacy:** to spot abbreviations, Snippets watches what you type in other apps. It keeps only the last few characters, in memory, and forgets them whenever you click, switch windows or move the caret. Nothing you type is saved or sent anywhere. It doesn't expand inside classic Windows password boxes.
+
+**Things that can get in the way:**
+
+- **Autocorrect or autocomplete** (Outlook's autocorrect, a browser's suggestions, a lookup field in Salesforce) can change your abbreviation before Snippets sees it finished. A symbol at the start, like `;`, usually avoids this.
+- **Programs running as administrator** don't let regular apps watch or type into them, so abbreviations don't expand there.
+- **Remote desktops and virtual machines:** it depends on whether the remote session shares your clipboard.
 
 ## Formatting
 
@@ -83,7 +104,7 @@ Snippets saves its own settings in `%AppData%\Snippets\settings.json`.
 **Requirements:** Windows 10 or 11 and the [.NET 9 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/9.0) (x64).
 
 1. Download `Snippets.exe` from the [Releases](../../releases) page, or build it yourself (see below).
-2. Run it. A notes icon appears in your system tray and the Snippets window opens with three examples.
+2. Run it. A notes icon appears in your system tray and the Snippets window opens with four examples. Two have abbreviations to try: type `;today` or `;fu` anywhere.
 3. Click into any text box anywhere, press **Win+Alt+S**, pick a snippet and press **Enter**.
 
 Running `Snippets.exe` again while it's already running just opens the window.
@@ -92,6 +113,7 @@ Running `Snippets.exe` again while it's already running just opens the window.
 
 - **Open Snippets**
 - **New snippet...** and **New snippet from clipboard...**
+- **Expand abbreviations as I type** (on by default)
 - **Put my clipboard back after pasting** (on by default)
 - **Remember what I fill in** (on by default) and **Forget remembered fill-ins**
 - **Start with Windows** (off by default; when on, Snippets adds itself to `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`)
@@ -139,6 +161,8 @@ src/
   FillForm.cs       asks for your own fill-ins before pasting
   HtmlSupport.cs    formatted snippets: HTML clipboard format, cleanup, formatted editor
   SnippetStore.cs   snippets file, search ranking, fill-ins, remembered answers
+  Abbreviations.cs  abbreviation rules and matching what you type
+  TypeWatcher.cs    watches typing in other apps for abbreviations
   PasteHelper.cs    switching back to your window, Ctrl+V, clipboard save/restore
   Support.cs        theme, settings, shortcut window, test pad
   SelfTest.cs       built-in tests

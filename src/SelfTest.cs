@@ -168,6 +168,61 @@ static class SelfTest
             Check("title from text: first non-blank line", SnippetStore.TitleFrom("\r\n\r\n  Hello   world  \r\nmore") == "Hello world");
             Check("title from text: long text shortened", SnippetStore.TitleFrom(new string('a', 80)).Length == 48);
 
+            // Abbreviations: saved with the snippet.
+            var withAbbr = new Snippet { Title = "Signature", Body = "Thanks,\r\nKat", Abbreviation = ";sig" };
+            var astore = new SnippetStore(Path.Combine(dir, "abbr.json"));
+            astore.Load();
+            astore.Add(withAbbr);
+            var areload = new SnippetStore(Path.Combine(dir, "abbr.json"));
+            areload.Load();
+            Check("abbreviation: survives reload", areload.Items.First(x => x.Id == withAbbr.Id).Abbreviation == ";sig");
+            Check("abbreviation: examples have some", areload.Items.Count(x => x.Abbreviation.Length > 0) == 3);
+            Check("abbreviation: exact search match ranks first", areload.Search(";sig").FirstOrDefault()?.Id == withAbbr.Id);
+
+            // Abbreviations: rules.
+            var existing = new List<Snippet> { new() { Title = "Sig", Abbreviation = ";sig" }, new() { Title = "None" } };
+            Check("rules: empty is fine", AbbreviationRules.Problem("", existing) == null);
+            Check("rules: new one is fine", AbbreviationRules.Problem(";addr", existing) == null);
+            Check("rules: too short", AbbreviationRules.Problem(";", existing) != null);
+            Check("rules: no spaces", AbbreviationRules.Problem(";my sig", existing) != null);
+            Check("rules: duplicate (any capitals)", AbbreviationRules.Problem(";SIG", existing) != null);
+            Check("rules: can't sit inside another", AbbreviationRules.Problem(";si", existing) != null);
+            Check("rules: can't contain another", AbbreviationRules.Problem(";sig2", existing) != null);
+            Check("rules: surrounding spaces trimmed", AbbreviationRules.Clean("  ;sig ") == ";sig");
+
+            // Abbreviations: matching what's typed.
+            var pool = new List<Snippet>
+            {
+                new() { Title = "Sig", Abbreviation = ";sig" },
+                new() { Title = "BTW", Abbreviation = "btw" },
+            };
+            Snippet TypeAll(AbbreviationMatcher m, string keys)
+            {
+                Snippet hit = null;
+                foreach (var c in keys) hit = m.Feed(c) ?? hit;
+                return hit;
+            }
+            var m1 = new AbbreviationMatcher(() => pool);
+            Check("match: ;sig expands", TypeAll(m1, "Thanks ;sig")?.Title == "Sig");
+            Check("match: right after a word too (symbol start)", TypeAll(new AbbreviationMatcher(() => pool), "word;sig")?.Title == "Sig");
+            Check("match: capitals ignored", TypeAll(new AbbreviationMatcher(() => pool), ";SIG")?.Title == "Sig");
+            Check("match: btw on its own", TypeAll(new AbbreviationMatcher(() => pool), "ok btw")?.Title == "BTW");
+            Check("match: not inside a word", TypeAll(new AbbreviationMatcher(() => pool), "abtw") == null);
+            Check("match: half-typed does nothing", TypeAll(new AbbreviationMatcher(() => pool), ";si") == null);
+            var m2 = new AbbreviationMatcher(() => pool);
+            TypeAll(m2, ";six"); m2.Backspace();
+            Check("match: backspace fixes a typo", TypeAll(m2, "g")?.Title == "Sig");
+            var m3 = new AbbreviationMatcher(() => pool);
+            TypeAll(m3, ";si"); m3.Reset();
+            Check("match: moving the caret forgets", TypeAll(m3, "g") == null);
+            var m4 = new AbbreviationMatcher(() => pool);
+            TypeAll(m4, "hello"); m4.Boundary();
+            Check("match: after Enter", TypeAll(m4, "btw")?.Title == "BTW");
+            var m5 = new AbbreviationMatcher(() => pool);
+            TypeAll(m5, new string('x', 500));
+            Check("match: keeps only the last few characters", m5.Typed.Length <= 64);
+            Check("match: snippets without one are skipped", TypeAll(new AbbreviationMatcher(() => new[] { new Snippet { Title = "x" } }), "anything") == null);
+
             // Keyboard input structure has the size Windows expects (40 bytes on 64-bit).
             int size = Marshal.SizeOf<PasteHelper.INPUT>();
             Check("SendInput structure size", size == (IntPtr.Size == 8 ? 40 : 28), size.ToString());

@@ -79,6 +79,7 @@ class Settings
 {
     public bool RestoreClipboard { get; set; } = true;
     public bool RememberValues { get; set; } = true;
+    public bool ExpandAbbreviations { get; set; } = true;
     public bool FirstRunDone { get; set; }
 
     static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Snippets");

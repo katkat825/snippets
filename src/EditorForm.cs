@@ -5,20 +5,22 @@ namespace SnippetsApp;
 /// <summary>Create or edit one snippet, as plain text or formatted (bold, links, bullets...).</summary>
 class EditorForm : Form
 {
-    readonly TextBox titleBox, tagsBox, bodyBox;
+    readonly TextBox titleBox, tagsBox, abbrBox, bodyBox;
     readonly HtmlEditor htmlBox;
     readonly CheckBox formattedBox;
     readonly Label warning, asks;
     readonly System.Windows.Forms.Timer asksTimer = new() { Interval = 600 };
     readonly Snippet editing;
+    readonly List<Snippet> others;
     bool normalizing, switching;
     public Snippet Result { get; private set; }
 
     bool Formatted => formattedBox.Checked;
 
-    public EditorForm(Snippet existing, string initialBody = null, string initialTitle = null, string initialHtml = null)
+    public EditorForm(Snippet existing, IEnumerable<Snippet> allSnippets, string initialBody = null, string initialTitle = null, string initialHtml = null)
     {
         editing = existing;
+        others = (allSnippets ?? Enumerable.Empty<Snippet>()).Where(s => s != existing).ToList();
         // New blank snippets start formatted; copied text keeps formatting if it had any.
         bool startFormatted = existing != null ? existing.IsFormatted : (initialHtml != null || initialBody == null);
         string startHtml = existing?.Html ?? initialHtml ?? (startFormatted && initialBody != null ? HtmlSupport.FromPlainText(initialBody) : "");
@@ -29,8 +31,8 @@ class EditorForm : Form
         Text = existing == null ? "New snippet" : "Edit snippet";
         Icon = Theme.AppIcon(new Size(32, 32));
         StartPosition = FormStartPosition.CenterParent;
-        ClientSize = new Size(680, 560);
-        MinimumSize = new Size(520, 440);
+        ClientSize = new Size(680, 620);
+        MinimumSize = new Size(520, 500);
         BackColor = Theme.Teal50;
         ForeColor = Theme.Ink;
         Font = Theme.Ui(10f);
@@ -38,13 +40,18 @@ class EditorForm : Form
         MinimizeBox = false;
         KeyPreview = true;
 
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 9, Padding = new Padding(18, 14, 18, 14) };
-        for (int i = 0; i < 9; i++) layout.RowStyles.Add(new RowStyle(i == 5 ? SizeType.Percent : SizeType.AutoSize, 100));
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 11, Padding = new Padding(18, 14, 18, 14) };
+        for (int i = 0; i < 11; i++) layout.RowStyles.Add(new RowStyle(i == 7 ? SizeType.Percent : SizeType.AutoSize, 100));
 
         Label Caption(string t) => new() { Text = t, AutoSize = true, ForeColor = Theme.Teal700, Font = Theme.Ui(8.5f, FontStyle.Bold), Margin = new Padding(0, 6, 0, 2) };
 
         titleBox = new TextBox { Dock = DockStyle.Fill, Font = Theme.Ui(11f), BorderStyle = BorderStyle.FixedSingle, PlaceholderText = "e.g. Ticket closed: thanks", Text = existing?.Title ?? initialTitle ?? "" };
         tagsBox = new TextBox { Dock = DockStyle.Fill, BorderStyle = BorderStyle.FixedSingle, PlaceholderText = "optional, e.g. support, email (extra words to search by)", Text = existing?.Tags ?? "" };
+        abbrBox = new TextBox
+        {
+            Dock = DockStyle.Fill, BorderStyle = BorderStyle.FixedSingle, MaxLength = AbbreviationRules.MaxLength,
+            PlaceholderText = "optional, e.g. ;sig  (type it anywhere and it turns into this snippet)", Text = existing?.Abbreviation ?? "",
+        };
 
         bodyBox = new TextBox
         {
@@ -105,11 +112,13 @@ class EditorForm : Form
         layout.Controls.Add(titleBox, 0, 1);
         layout.Controls.Add(Caption("TAGS"), 0, 2);
         layout.Controls.Add(tagsBox, 0, 3);
-        layout.Controls.Add(bodyHeader, 0, 4);
-        layout.Controls.Add(bodyHost, 0, 5);
-        layout.Controls.Add(asks, 0, 6);
-        layout.Controls.Add(warning, 0, 7);
-        layout.Controls.Add(buttons, 0, 8);
+        layout.Controls.Add(Caption("ABBREVIATION"), 0, 4);
+        layout.Controls.Add(abbrBox, 0, 5);
+        layout.Controls.Add(bodyHeader, 0, 6);
+        layout.Controls.Add(bodyHost, 0, 7);
+        layout.Controls.Add(asks, 0, 8);
+        layout.Controls.Add(warning, 0, 9);
+        layout.Controls.Add(buttons, 0, 10);
         Controls.Add(layout);
         ResumeLayout(true);
 
@@ -234,12 +243,17 @@ class EditorForm : Form
             return;
         }
 
+        var abbr = AbbreviationRules.Clean(abbrBox.Text);
+        var abbrProblem = AbbreviationRules.Problem(abbr, others);
+        if (abbrProblem != null) { warning.Text = abbrProblem; abbrBox.Focus(); abbrBox.SelectAll(); return; }
+
         var title = titleBox.Text.Trim();
         if (title.Length == 0) title = SnippetStore.TitleFrom(text);
 
         Result = editing ?? new Snippet();
         Result.Title = title;
         Result.Tags = tagsBox.Text.Trim();
+        Result.Abbreviation = abbr;
         Result.Body = SnippetStore.NormalizeNewlines(text);
         Result.Html = html;
         DialogResult = DialogResult.OK;

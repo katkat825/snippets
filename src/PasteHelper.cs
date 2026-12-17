@@ -33,8 +33,24 @@ static class PasteHelper
     [StructLayout(LayoutKind.Sequential)]
     public struct KEYBDINPUT { public ushort wVk, wScan; public uint dwFlags, time; public IntPtr dwExtraInfo; }
 
+    [DllImport("user32.dll")] static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool attach);
+    [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+    [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint threadId, ref GUITHREADINFO info);
+    [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr hWnd, int index);
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct GUITHREADINFO
+    {
+        public int cbSize, flags;
+        public IntPtr hwndActive, hwndFocus, hwndCapture, hwndMenuOwner, hwndMoveSize, hwndCaret;
+        public int left, top, right, bottom;
+    }
+
     const uint INPUT_KEYBOARD = 1, KEYEVENTF_KEYUP = 0x2;
-    const ushort VK_CONTROL = 0x11, VK_V = 0x56;
+    const ushort VK_CONTROL = 0x11, VK_V = 0x56, VK_BACK = 0x08;
+
+    /// <summary>Tags the keys Snippets itself sends, so the abbreviation watcher can tell them from your typing.</summary>
+    public static readonly IntPtr OwnInputMarker = new(0x534E4950); // "SNIP"
 
     /// <summary>The window you were typing in when you pressed the shortcut, or zero if it isn't somewhere we can paste.</summary>
     public static IntPtr CaptureTarget()
@@ -59,7 +75,8 @@ static class PasteHelper
         return t.Length == 0 ? null : t.Length > 60 ? t[..57] + "..." : t;
     }
 
-    public static async Task<bool> PasteInto(IntPtr target, string text, string html, bool restoreClipboard)
+    /// <param name="backspaces">How many typed characters to erase first (the abbreviation being replaced).</param>
+    public static async Task<bool> PasteInto(IntPtr target, string text, string html, bool restoreClipboard, int backspaces = 0)
     {
         if (target == IntPtr.Zero || !IsWindow(target)) return false;
         var saved = restoreClipboard ? ClipboardSnapshot.Take() : null;
@@ -71,6 +88,7 @@ static class PasteHelper
         if (GetForegroundWindow() != target) return false;   // snippet stays on the clipboard for a manual Ctrl+V
 
         await Task.Delay(60);
+        if (backspaces > 0) { SendBackspaces(backspaces); await Task.Delay(40); }
         SendCtrlV();
 
         if (saved != null)
@@ -81,11 +99,50 @@ static class PasteHelper
         return true;
     }
 
+    static INPUT Key(ushort vk, bool up) => new()
+    {
+        type = INPUT_KEYBOARD,
+        U = new InputUnion { ki = new KEYBDINPUT { wVk = vk, dwFlags = up ? KEYEVENTF_KEYUP : 0, dwExtraInfo = OwnInputMarker } },
+    };
+
     static void SendCtrlV()
     {
-        INPUT Key(ushort vk, bool up) => new() { type = INPUT_KEYBOARD, U = new InputUnion { ki = new KEYBDINPUT { wVk = vk, dwFlags = up ? KEYEVENTF_KEYUP : 0 } } };
         var inputs = new[] { Key(VK_CONTROL, false), Key(VK_V, false), Key(VK_V, true), Key(VK_CONTROL, true) };
         SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
+    }
+
+    static void SendBackspaces(int count)
+    {
+        var inputs = new List<INPUT>();
+        for (int i = 0; i < count; i++) { inputs.Add(Key(VK_BACK, false)); inputs.Add(Key(VK_BACK, true)); }
+        SendInput((uint)inputs.Count, inputs.ToArray(), Marshal.SizeOf<INPUT>());
+    }
+
+    /// <summary>
+    /// Brings one of our windows to the front while you're typing in another app. Windows normally refuses
+    /// that unless the app just got your input, so we briefly share input state with the app you're in.
+    /// </summary>
+    public static void ForceForeground(IntPtr ours)
+    {
+        var fg = GetForegroundWindow();
+        if (fg == ours) return;
+        uint fgThread = GetWindowThreadProcessId(fg, out _), me = GetCurrentThreadId();
+        bool attached = fgThread != 0 && fgThread != me && AttachThreadInput(me, fgThread, true);
+        try { SetForegroundWindow(ours); }
+        finally { if (attached) AttachThreadInput(me, fgThread, false); }
+    }
+
+    /// <summary>True when the focused box in that window is a classic Windows password box.</summary>
+    public static bool IsPasswordBox(IntPtr window)
+    {
+        uint thread = GetWindowThreadProcessId(window, out _);
+        var info = new GUITHREADINFO { cbSize = Marshal.SizeOf<GUITHREADINFO>() };
+        if (!GetGUIThreadInfo(thread, ref info) || info.hwndFocus == IntPtr.Zero) return false;
+        const int GWL_STYLE = -16, ES_PASSWORD = 0x20;
+        var cls = new StringBuilder(64);
+        GetClassName(info.hwndFocus, cls, cls.Capacity);
+        return cls.ToString().Contains("Edit", StringComparison.OrdinalIgnoreCase)
+            && (GetWindowLong(info.hwndFocus, GWL_STYLE) & ES_PASSWORD) != 0;
     }
 }
 
